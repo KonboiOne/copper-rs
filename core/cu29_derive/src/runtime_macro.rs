@@ -1623,9 +1623,11 @@ pub fn copper_runtime(args: TokenStream, input: TokenStream) -> TokenStream {
                     quote! { CuComponentState::Start },
                 );
                 quote! {
-                    {
+                    // A simulated bridge skips only its own step, not the next components' and
+                    // the monitor's.
+                    '__cu_bridge_start: {
                         #call_sim
-                        if !doit { return Ok(()); }
+                        if !doit { break '__cu_bridge_start; }
                         self.copper_runtime.record_execution_marker(
                             cu29::monitoring::ExecutionMarker {
                                 component_id: cu29::monitoring::ComponentId::new(#monitor_index),
@@ -1700,9 +1702,11 @@ pub fn copper_runtime(args: TokenStream, input: TokenStream) -> TokenStream {
                     quote! { CuComponentState::Stop },
                 );
                 quote! {
-                    {
+                    // A simulated bridge skips only its own step, not the next components' and
+                    // the monitor's.
+                    '__cu_bridge_stop: {
                         #call_sim
-                        if !doit { return Ok(()); }
+                        if !doit { break '__cu_bridge_stop; }
                         self.copper_runtime.record_execution_marker(
                             cu29::monitoring::ExecutionMarker {
                                 component_id: cu29::monitoring::ComponentId::new(#monitor_index),
