@@ -404,3 +404,50 @@ fn bridge_sim_callbacks_fire_and_override() -> CuResult<()> {
     assert_eq!(BRIDGE_RX_CALLED.load(Ordering::Relaxed), 0);
     Ok(())
 }
+
+#[test]
+fn simulated_bridge_lifecycle_does_not_skip_tasks() -> CuResult<()> {
+    let (_temp_dir, _log_path, logger) = build_test_logger()?;
+    let (robot_clock, _mock) = RobotClock::mock();
+
+    let mut task_starts = 0usize;
+    let mut task_stops = 0usize;
+
+    // The simulation handles the bridge's start and stop: the tasks after it still get theirs.
+    let mut sim_cb = |step: <App as CuSimApplication<
+        MmapSectionStorage,
+        MmapUnifiedLoggerWrite,
+    >>::Step<'_>|
+     -> SimOverride {
+        match step {
+            default::SimStep::Src(CuTaskCallbackState::Start)
+            | default::SimStep::Sink(CuTaskCallbackState::Start) => {
+                task_starts += 1;
+                SimOverride::ExecuteByRuntime
+            }
+            default::SimStep::Src(CuTaskCallbackState::Stop)
+            | default::SimStep::Sink(CuTaskCallbackState::Stop) => {
+                task_stops += 1;
+                SimOverride::ExecuteByRuntime
+            }
+            default::SimStep::BridgeBridge(_)
+            | default::SimStep::BridgeTxTx { .. }
+            | default::SimStep::BridgeRxRx { .. } => SimOverride::ExecutedBySim,
+            _ => SimOverride::ExecuteByRuntime,
+        }
+    };
+
+    let app = App::builder()
+        .with_clock(robot_clock.clone())
+        .with_logger::<MmapSectionStorage, MmapUnifiedLoggerWrite>(logger)
+        .with_sim_callback(&mut sim_cb)
+        .build()?;
+
+    let mut running = app.start(&mut sim_cb)?;
+    running.run_one_iteration(&mut sim_cb)?;
+    running.stop(&mut sim_cb)?;
+
+    assert_eq!(task_starts, 2);
+    assert_eq!(task_stops, 2);
+    Ok(())
+}
